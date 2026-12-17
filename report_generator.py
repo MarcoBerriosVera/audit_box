@@ -2,6 +2,7 @@
 audit_box — Generador de Reporte HTML (Fase 1)
 """
 from datetime import datetime
+from html import escape
 
 SEV_CONFIG = {
     "critico": {"label":"CRÍTICO","emoji":"🔴","color":"#a855f7","bg":"rgba(168,85,247,.1)","border":"rgba(168,85,247,.3)"},
@@ -24,10 +25,11 @@ def _badge(sev):
 def _finding_card(h):
     sev      = h.get("severidad","info")
     c        = SEV_CONFIG.get(sev, SEV_CONFIG["info"])
-    mod      = h.get("modulo","")
-    titulo   = h.get("titulo","")
-    desc     = (h.get("descripcion","") or "").replace("\n","<br>")
-    evidencia = h.get("evidencia","") or ""
+    # Todo lo que viene del objetivo escaneado se escapa antes de ir al HTML.
+    mod      = escape(str(h.get("modulo","") or ""))
+    titulo   = escape(str(h.get("titulo","") or ""))
+    desc     = escape(str(h.get("descripcion","") or "")).replace("\n","<br>")
+    evidencia = escape(str(h.get("evidencia","") or "")[:400])
     return f"""
     <div style="background:{c['bg']};border:1px solid {c['border']};border-radius:8px;
                 padding:16px;margin-bottom:12px;">
@@ -39,12 +41,12 @@ def _finding_card(h):
         </div>
       </div>
       {f'<div style="margin-top:10px;font-size:13px;color:#cbd5e1;">{desc}</div>' if desc else ''}
-      {f'<div style="margin-top:8px;padding:8px 10px;background:#0f1117;border-radius:4px;font-family:monospace;font-size:11px;color:#67e8f9;word-break:break-all;">{evidencia[:400]}</div>' if evidencia else ''}
+      {f'<div style="margin-top:8px;padding:8px 10px;background:#0f1117;border-radius:4px;font-family:monospace;font-size:11px;color:#67e8f9;word-break:break-all;">{evidencia}</div>' if evidencia else ''}
     </div>"""
 
 def generar_reporte(resultado: dict, scan_id: str) -> str:
-    objetivo  = resultado.get("objetivo","?")
-    tipo      = resultado.get("tipo","?")
+    objetivo  = escape(str(resultado.get("objetivo","?")))
+    tipo      = escape(str(resultado.get("tipo","?")))
     resumen   = resultado.get("resumen",{})
     hallazgos = resultado.get("hallazgos",[])
     fecha     = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
@@ -64,7 +66,7 @@ def generar_reporte(resultado: dict, scan_id: str) -> str:
     # Agrupados por módulo
     modulos = {}
     for h in hallazgos:
-        m = h.get("modulo","otro")
+        m = escape(str(h.get("modulo","otro") or "otro"))
         modulos.setdefault(m, []).append(h)
 
     modulos_html = ""
