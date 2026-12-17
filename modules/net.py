@@ -3,7 +3,7 @@ Módulo: Red
 Herramientas: nmap
 Cubre: puertos, servicios, versiones, OS, scripts básicos de vuln
 """
-import subprocess, shutil, xml.etree.ElementTree as ET, re
+import os, subprocess, shutil, xml.etree.ElementTree as ET, re
 
 PUERTOS_RIESGO = {
     "21":"FTP sin cifrar","23":"Telnet sin cifrar","25":"SMTP expuesto",
@@ -21,10 +21,13 @@ def run(target, cb):
         return [{"modulo":"red","severidad":"info","titulo":"nmap no instalado",
                  "descripcion":"apt install nmap","evidencia":""}]
 
-    proc = subprocess.run(
-        ["nmap","-sV","-sC","-O","--script=banner,vuln","--open","-oX","-",target],
-        capture_output=True, text=True, timeout=300
-    )
+    # La detección de SO (-O) exige privilegios de root; sin ellos nmap se detiene.
+    args = ["nmap","-sV","-sC","--script=banner,vuln","--open","-oX","-"]
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        args.append("-O")
+    else:
+        cb("red","ℹ Sin privilegios de root: se omite la detección de sistema operativo")
+    proc = subprocess.run(args + [target], capture_output=True, text=True, timeout=300)
     hallazgos = []
     try:
         root = ET.fromstring(proc.stdout)

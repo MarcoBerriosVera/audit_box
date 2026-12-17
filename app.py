@@ -7,6 +7,7 @@ Abrir:    http://localhost:5000
 import os, uuid, json, threading, datetime
 from pathlib import Path
 from flask import Flask, request, jsonify, render_template_string, redirect, url_for
+from markupsafe import escape
 import scanner
 
 app       = Flask(__name__)
@@ -65,6 +66,10 @@ def index():
 def start_scan():
     obj = request.form.get("objetivo","").strip()
     if not obj: return redirect("/")
+    try:
+        scanner.validar_objetivo(obj)
+    except ValueError as e:
+        return f"Objetivo no válido: {escape(str(e))}. <a href='/'>Volver</a>", 400
     sid = str(uuid.uuid4())
     _save(sid, {"scan_id":sid,"objetivo":obj,
                 "fecha":datetime.datetime.now().strftime("%d/%m/%Y %H:%M"),
@@ -172,7 +177,7 @@ button:hover{opacity:.9;}
   <div class="sidebar">
     <div class="logo"><span>🔍</span>audit_box</div>
     <div class="nav-item active">🏠 Dashboard</div>
-    <div class="nav-item" onclick="location.href='/scan/new'">➕ Nueva auditoría</div>
+    <div class="nav-item" onclick="location.href='/'">➕ Nueva auditoría</div>
     <div style="margin-top:auto;padding-top:16px;border-top:1px solid var(--border);">
       <div style="font-size:11px;color:var(--muted);text-align:center;">Fase 1 · v1.0</div>
     </div>
@@ -427,7 +432,15 @@ function setFilter(f) {
 }
 
 function sev_class(s) {
-  return "b-"+s;
+  return "b-"+esc(s);
+}
+
+// Escapa texto antes de meterlo en innerHTML. Los hallazgos traen datos
+// del objetivo escaneado (banners, cabeceras, EXIF) y no se debe confiar en ellos.
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  })[c]);
 }
 
 function renderFindings() {
@@ -444,14 +457,14 @@ function renderFindings() {
   document.getElementById("findings").innerHTML = filtered.map((h,i) => `
     <div class="finding" onclick="this.classList.toggle('open')">
       <div class="finding-header">
-        <span class="badge ${sev_class(h.severidad)}">${SEV_ICON[h.severidad]||""} ${h.severidad.toUpperCase()}</span>
-        <span class="finding-title">${h.titulo}</span>
-        <span style="font-size:10px;color:var(--muted);flex-shrink:0">[${h.modulo||""}]</span>
+        <span class="badge ${sev_class(h.severidad)}">${SEV_ICON[h.severidad]||""} ${esc(String(h.severidad||"").toUpperCase())}</span>
+        <span class="finding-title">${esc(h.titulo)}</span>
+        <span style="font-size:10px;color:var(--muted);flex-shrink:0">[${esc(h.modulo)}]</span>
       </div>
       <div class="finding-body">
-        <div style="margin-bottom:6px;color:var(--text);">${(h.descripcion||"").replace(/\n/g,"<br>")}</div>
+        <div style="margin-bottom:6px;color:var(--text);">${esc(h.descripcion).replace(/\\n/g,"<br>")}</div>
         ${h.evidencia?`<div style="margin-top:6px;padding:6px 8px;background:#060810;border-radius:4px;
-          font-family:monospace;font-size:11px;color:#a5f3fc;word-break:break-all;">${h.evidencia}</div>`:""}
+          font-family:monospace;font-size:11px;color:#a5f3fc;word-break:break-all;">${esc(h.evidencia)}</div>`:""}
       </div>
     </div>`).join("");
 }
@@ -492,9 +505,9 @@ async function poll() {
   if (data.log) {
     logDiv.innerHTML = data.log.map(e =>
       `<div class="log-entry">
-        <span class="log-ts">${e.ts}</span>
-        <span class="log-mod" style="color:var(--accent);">[${e.mod}]</span>
-        <span class="log-msg">${e.msg}</span>
+        <span class="log-ts">${esc(e.ts)}</span>
+        <span class="log-mod" style="color:var(--accent);">[${esc(e.mod)}]</span>
+        <span class="log-msg">${esc(e.msg)}</span>
        </div>`).join("");
     logDiv.scrollTop = logDiv.scrollHeight;
   }
@@ -541,5 +554,7 @@ intervalo = setInterval(poll, 2500);
 
 if __name__ == "__main__":
     print("\n🔍 audit_box Fase 1 iniciado")
-    print("   → http://localhost:5000\n")
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    print("   → http://127.0.0.1:5000\n")
+    # Solo en este equipo: audit_box no tiene usuarios ni contraseñas,
+    # así que no debe quedar abierto a la red.
+    app.run(host="127.0.0.1", port=5000, debug=False)
